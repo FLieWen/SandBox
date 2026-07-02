@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>沙箱 MCP 功能模块</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #1a1a2e;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --code-bg: #f3f4f6;
+    --accent: #2563eb;
+    --accent-light: #eff6ff;
+    --warn-bg: #fffbeb;
+    --warn-border: #f59e0b;
+    --table-stripe: #f9fafb;
+    --table-hover: #f0f4ff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    line-height: 1.75;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 48px 24px 96px;
+  }
+
+  h1 {
+    font-size: 2rem;
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 16px;
+    margin-bottom: 32px;
+  }
+
+  h2 {
+    font-size: 1.4rem;
+    margin-top: 48px;
+    margin-bottom: 16px;
+    color: var(--accent);
+  }
+
+  h3 {
+    font-size: 1.1rem;
+    margin-top: 32px;
+    margin-bottom: 12px;
+  }
+
+  p { margin-bottom: 16px; color: #374151; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0 24px;
+    font-size: 0.92rem;
+  }
+
+  th, td {
+    text-align: left;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+  }
+
+  th {
+    background: var(--code-bg);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  tr:nth-child(even) td { background: var(--table-stripe); }
+  tr:hover td { background: var(--table-hover); }
+
+  pre {
+    background: #1e1e2e;
+    color: #cdd6f4;
+    border-radius: 8px;
+    padding: 20px 24px;
+    overflow-x: auto;
+    font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", monospace;
+    font-size: 0.88rem;
+    line-height: 1.6;
+    margin: 16px 0 24px;
+  }
+
+  code {
+    font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", monospace;
+    font-size: 0.88em;
+    background: var(--code-bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
+  pre code {
+    background: none;
+    padding: 0;
+    border-radius: 0;
+  }
+
+  /* SQL syntax highlight */
+  .sql-kw  { color: #cba6f7; }
+  .sql-fn  { color: #89b4fa; }
+  .sql-str { color: #a6e3a1; }
+  .sql-num { color: #fab387; }
+  .sql-cmt { color: #6c7086; font-style: italic; }
+
+  /* Python syntax highlight */
+  .py-kw  { color: #cba6f7; }
+  .py-fn  { color: #89b4fa; }
+  .py-str { color: #a6e3a1; }
+  .py-cmt { color: #6c7086; font-style: italic; }
+  .py-op  { color: #94e2d5; }
+
+  /* YAML syntax */
+  .yaml-key { color: #89b4fa; }
+  .yaml-val { color: #a6e3a1; }
+  .yaml-cmt { color: #6c7086; font-style: italic; }
+
+  .callout {
+    border-left: 4px solid var(--warn-border);
+    background: var(--warn-bg);
+    padding: 14px 18px;
+    margin: 20px 0;
+    border-radius: 0 6px 6px 0;
+    font-size: 0.94rem;
+  }
+
+  .callout strong { color: #92400e; }
+
+  .step {
+    display: flex;
+    gap: 14px;
+    margin: 16px 0;
+  }
+
+  .step-num {
+    flex-shrink: 0;
+    width: 28px; height: 28px;
+    background: var(--accent);
+    color: #fff;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.82rem;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+
+  .step-body { flex: 1; }
+
+  .dataflow {
+    background: var(--accent-light);
+    border-radius: 8px;
+    padding: 20px 24px;
+    margin: 16px 0 24px;
+    font-family: "JetBrains Mono", "Fira Code", monospace;
+    font-size: 0.85rem;
+    line-height: 2;
+    white-space: pre;
+  }
+
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .tag-ok    { background: #d1fae5; color: #065f46; }
+  .tag-warn  { background: #fef3c7; color: #92400e; }
+  .tag-info  { background: #dbeafe; color: #1e40af; }
+
+  hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 32px 0;
+  }
+</style>
+</head>
+<body>
+
+<h1>🖥️ 沙箱 MCP 功能模块</h1>
+
+<p>
+  本文档描述沙箱 MCP（Model Context Protocol）服务接入 langgraph-chatchat 项目的完整方案，<br>
+  涵盖数据库配置、System Prompt、session_id 注入、验证方式及改动总览。
+</p>
+
+<!-- ============================================================ -->
+<!-- 第一章：数据库配置 -->
+<!-- ============================================================ -->
+<h2>一、数据库配置</h2>
+
+<h3>1.1 概述</h3>
+<p>
+  langgraph-chatchat 通过 <strong>PostgreSQL 数据库</strong> 管理所有 MCP Server 的连接信息。
+  只需要在 <code>mcp_conf</code> 表中插入一行记录，重启服务后系统会自动发现并连接沙箱 MCP Server，
+  将其提供的 <code>sandbox_execute</code> 工具纳入语义检索索引。
+</p>
+
+<h3>1.2 数据库连接信息</h3>
+<table>
+  <tr><th>配置项</th><th>值</th></tr>
+  <tr><td>地址</td><td><code>10.0.49.107:5432</code></td></tr>
+  <tr><td>数据库</td><td><code>llm</code></td></tr>
+  <tr><td>用户</td><td><code>jeniustob</code></td></tr>
+  <tr><td>连接 URI</td><td><code>postgresql://jeniustob:****@10.0.49.107:5432/llm</code></td></tr>
+  <tr><td>配置位置</td><td><code>chatchat_data/basic_settings_dev.yaml:31</code> → <code>POSTGRESQL_GRAPH_DATABASE_URI</code></td></tr>
+</table>
+
+<h3>1.3 <code>mcp_conf</code> 表结构</h3>
+<table>
+  <thead>
+    <tr><th>列名</th><th>类型</th><th>可空</th><th>默认值</th><th>说明</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>id</code></td>
+      <td><code>integer</code></td>
+      <td><span class="tag tag-warn">NO</span></td>
+      <td><em>无</em></td>
+      <td>主键，⚠️ 无自增/序列，INSERT 时必须显式指定</td>
+    </tr>
+    <tr>
+      <td><code>url</code></td>
+      <td><code>text</code></td>
+      <td>YES</td>
+      <td><em>无</em></td>
+      <td>MCP Server 的 SSE / HTTP 地址（与 command 互斥）</td>
+    </tr>
+    <tr>
+      <td><code>transport</code></td>
+      <td><code>text</code></td>
+      <td>YES</td>
+      <td><em>无</em></td>
+      <td>传输协议：<code>sse</code> 或 <code>streamable_http</code></td>
+    </tr>
+    <tr>
+      <td><code>command</code></td>
+      <td><code>text</code></td>
+      <td>YES</td>
+      <td><em>无</em></td>
+      <td>stdio 模式可执行命令（与 url 互斥）</td>
+    </tr>
+    <tr>
+      <td><code>args</code></td>
+      <td><code>text</code></td>
+      <td>YES</td>
+      <td><em>无</em></td>
+      <td>stdio 模式命令行参数（JSON 数组字符串）</td>
+    </tr>
+    <tr>
+      <td><code>kwargs</code></td>
+      <td><code>text</code></td>
+      <td>YES</td>
+      <td><em>无</em></td>
+      <td>额外配置（JSON 对象），如 <code>{"headers":{...}}</code></td>
+    </tr>
+    <tr>
+      <td><code>name</code></td>
+      <td><code>text</code></td>
+      <td>YES</td>
+      <td><em>无</em></td>
+      <td>MCP Server 逻辑名称，代码中以此标识</td>
+    </tr>
+    <tr>
+      <td><code>is_use</code></td>
+      <td><code>integer</code></td>
+      <td>YES</td>
+      <td><code>1</code></td>
+      <td>是否启用：<code>1</code>=启用，<code>0</code>=禁用</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout">
+  <strong>⚠️ 关键坑点</strong>：<code>id</code> 列没有设置 <code>SERIAL</code>、<code>IDENTITY</code> 或任何默认值。
+  INSERT 时如果不指定 <code>id</code>，PostgreSQL 会直接报
+  <code>NotNullViolation: null value in column "id" violates not-null constraint</code>。
+  <strong>必须先查当前最大 id，手动 +1 指定。</strong>
+</div>
+
+<h3>1.4 插入 SQL</h3>
+<pre><code><span class="sql-cmt">-- 第一步：查询当前最大 id</span>
+<span class="sql-kw">SELECT</span> <span class="sql-fn">MAX</span>(id) <span class="sql-kw">FROM</span> mcp_conf;
+
+<span class="sql-cmt">-- 第二步：假设当前最大 id=3，则使用 id=4</span>
+<span class="sql-kw">INSERT INTO</span> mcp_conf (id, url, transport, name, is_use, kwargs)
+<span class="sql-kw">VALUES</span> (
+    <span class="sql-num">4</span>,
+    <span class="sql-str">'http://localhost:8091/sse'</span>,
+    <span class="sql-str">'sse'</span>,
+    <span class="sql-str">'sandbox'</span>,
+    <span class="sql-num">1</span>,
+    <span class="sql-str">'{"headers": {"Authorization": "Bearer sk-sandbox-default-change-me"}}'</span>
+);</code></pre>
+
+<h3>1.5 沙箱记录的完整数据流</h3>
+
+<div class="dataflow">┌─────────────────────────────────────────────────────────────────┐
+│  <strong>mcp_conf 表</strong>（持久化存储）                                │
+│  id=4, name='sandbox', url='http://localhost:8091/sse'         │
+│  transport='sse', is_use=1                                     │
+│  kwargs={"headers":{"Authorization":"Bearer sk-sandbox-..."}}  │
+└──────────────────────┬──────────────────────────────────────────┘
+                       │
+                       ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  <strong>get_mcp_conf_by_pgdb()</strong>  ← mcp_tools.py:75               │
+│  SELECT ... FROM mcp_conf WHERE is_use = 1                      │
+│                                                                 │
+│  构建配置字典:                                                    │
+│  { "sandbox": {                                                 │
+│      "url": "http://localhost:8091/sse",                        │
+│      "transport": "sse",                                        │
+│      "headers": {"Authorization": "Bearer sk-sandbox-..."}      │
+│  }}                                                             │
+└──────────────────────┬──────────────────────────────────────────┘
+                       │
+                       ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  <strong>init_tool_searcher()</strong>  ← toolsearcher.py:730             │
+│                                                                 │
+│  为每个 server 创建 MultiServerMCPClient，注册两个拦截器:            │
+│  • auth_header_interceptor     → 注入认证头                       │
+│  • <strong>sandbox_session_interceptor</strong> → 注入 session_id         │
+│                                                                 │
+│  调用 client.get_tools() 发现 sandbox_execute                    │
+│  ↓                                                              │
+│  向量化工具名+描述 → 存入 Milvus → LLM 可语义检索匹配               │
+└──────────────────────┬──────────────────────────────────────────┘
+                       │
+                       ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  <strong>请求时拦截</strong>                                            │
+│                                                                 │
+│  auth_header_interceptor:                                       │
+│    → headers['jenius-authorization'] = token                    │
+│    → headers['jenius-device-uuid'] = device_uuid                │
+│                                                                 │
+│  sandbox_session_interceptor:                                   │
+│    → if request.name == "sandbox_execute":                       │
+│        request.args["session_id"] = thread_id                   │
+└─────────────────────────────────────────────────────────────────┘</div>
+
+<div class="step">
+  <div class="step-num">①</div>
+  <div class="step-body">
+    <strong>get_mcp_conf_by_pgdb()</strong> 读取表中所有 <code>is_use=1</code> 的行，
+    按 <code>url</code> 模式或 <code>command</code> 模式构建配置字典，
+    并将 <code>kwargs</code> JSON 字段 merge 进对应 server 配置。
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">②</div>
+  <div class="step-body">
+    <strong>init_tool_searcher()</strong> 遍历每个 server，创建
+    <code>MultiServerMCPClient</code>，通过 SSE/HTTP 连接到沙箱 MCP Server，
+    调用 <code>get_tools()</code> 发现 <code>sandbox_execute</code> 工具（5 秒超时）。
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">③</div>
+  <div class="step-body">
+    工具名和描述被 <strong>向量化存入 Milvus</strong>，LLM 在对话时通过语义检索匹配到
+    <code>sandbox_execute</code>，决定是否调用沙箱执行代码。
+  </div>
+</div>
+
+<div class="step">
+  <div class="step-num">④</div>
+  <div class="step-body">
+    每次 MCP 工具调用经过 <strong>两道拦截器</strong>：<br>
+    <code>auth_header_interceptor</code> → 注入 <code>jenius-authorization</code>、
+    <code>jenius-device-uuid</code> 等认证头；<br>
+    <code>sandbox_session_interceptor</code> → 自动将当前对话的 <code>thread_id</code>
+    注入 <code>sandbox_execute</code> 的 <code>session_id</code> 参数。
+  </div>
+</div>
+
+<h3>1.6 读取函数源码 <code>get_mcp_conf_by_pgdb()</code></h3>
+<p>位于 <code>chatchat-server/chatchat/server/agent/tools_factory/mcp_tools.py:75-131</code></p>
+
+<pre><code><span class="py-kw">async</span> <span class="py-kw">def</span> <span class="py-fn">get_mcp_conf_by_pgdb</span>(uid: <span class="py-kw">str</span> = <span class="py-kw">None</span>) -> <span class="py-kw">dict</span>:
+    <span class="py-str">"""从 PostgreSQL 数据库获取所有 is_use=1 的 MCP 配置"""</span>
+    <span class="py-kw">from</span> psycopg_pool <span class="py-kw">import</span> AsyncConnectionPool
+    <span class="py-kw">async with</span> AsyncConnectionPool(
+        conninfo=Settings.basic_settings.POSTGRESQL_GRAPH_DATABASE_URI,
+        max_size=Settings.basic_settings.POSTGRESQL_GRAPH_CONNECTION_POOLS_MAX_SIZE,
+        kwargs=Settings.basic_settings.POSTGRESQL_GRAPH_CONNECTION_POOLS_KWARGS,
+    ) <span class="py-kw">as</span> pool:
+        <span class="py-kw">async with</span> pool.connection() <span class="py-kw">as</span> conn:
+            <span class="py-kw">async with</span> conn.cursor() <span class="py-kw">as</span> cur:
+                sql_str <span class="py-op">=</span> <span class="py-str">"SELECT url,transport,command,args,name,kwargs FROM mcp_conf WHERE is_use = 1"</span>
+                <span class="py-kw">await</span> cur.execute(sql_str)
+                result <span class="py-op">=</span> <span class="py-kw">await</span> cur.fetchall()
+
+                <span class="py-kw">for</span> row <span class="py-kw">in</span> result:
+                    url, transport, command, args, name, kwargs <span class="py-op">=</span> row
+
+                    <span class="py-cmt"># url 模式（SSE/HTTP）</span>
+                    <span class="py-kw">if</span> url <span class="py-kw">is not None</span>:
+                        client_config[name] <span class="py-op">=</span> {<span class="py-str">"url"</span>: url, <span class="py-str">"transport"</span>: transport}
+
+                    <span class="py-cmt"># command 模式（stdio）</span>
+                    <span class="py-kw">elif</span> command <span class="py-kw">is not None</span>:
+                        parsed_args <span class="py-op">=</span> json.loads(args) <span class="py-kw">if</span> args <span class="py-kw">else</span> []
+                        client_config[name] <span class="py-op">=</span> {
+                            <span class="py-str">"command"</span>: command,
+                            <span class="py-str">"args"</span>: parsed_args,
+                            <span class="py-str">"transport"</span>: transport,
+                        }
+
+                    <span class="py-cmt"># kwargs 合并（headers、超时等）</span>
+                    <span class="py-kw">if</span> kwargs <span class="py-kw">is not None</span>:
+                        parsed_kwargs <span class="py-op">=</span> json.loads(kwargs)
+                        client_config[name].update(parsed_kwargs)
+
+                <span class="py-kw">return</span> client_config</code></pre>
+
+<h3>1.7 初始化流程 <code>init_tool_searcher()</code></h3>
+<p>位于 <code>chatchat-server/chatchat/server/agent/tools_factory/toolsearcher.py:730-758</code></p>
+
+<pre><code><span class="py-cmt"># 1. 获取所有 MCP 配置</span>
+clientConfig <span class="py-op">=</span> <span class="py-kw">await</span> get_client_config()
+
+<span class="py-cmt"># 2. 标记需要认证的 server（有 headers.authorization 的）</span>
+<span class="py-kw">for</span> name, server <span class="py-kw">in</span> clientConfig.items():
+    <span class="py-kw">if</span> <span class="py-str">'headers'</span> <span class="py-kw">in</span> server <span class="py-kw">and</span> <span class="py-str">'authorization'</span> <span class="py-kw">in</span> server[<span class="py-str">'headers'</span>]:
+        need_auth_mcp_servers.append(name)
+
+<span class="py-cmt"># 3. 逐个创建 MCP 客户端，发现工具</span>
+<span class="py-kw">for</span> name, server <span class="py-kw">in</span> clientConfig.items():
+    single_server <span class="py-op">=</span> {name: server}
+    mcp_server_clients[name] <span class="py-op">=</span> MultiServerMCPClient(
+        single_server,
+        tool_interceptors<span class="py-op">=</span>[auth_header_interceptor, sandbox_session_interceptor]
+    )
+    <span class="py-cmt"># 5 秒超时，失败不阻塞其他 server</span>
+    tool_list <span class="py-op">=</span> <span class="py-kw">await</span> asyncio.wait_for(
+        mcp_server_clients[name].get_tools(), timeout<span class="py-op">=</span><span class="py-num">5.0</span>
+    )
+    mcp_client_tools.extend(tool_list)
+
+<span class="py-cmt"># 4. 向量化存入 Milvus</span>
+toolSearcher <span class="py-op">=</span> ToolSearcher(mcp_client_tools, mcp_tools_dict)
+<span class="py-kw">await</span> toolSearcher.init_tools_to_milvus()</code></pre>
+
+<h3>1.8 当前数据库中的 MCP 配置总览</h3>
+<table>
+  <thead>
+    <tr><th>id</th><th>name</th><th>url</th><th>transport</th><th>启用</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1</td><td><code>antv-charts</code></td>
+      <td><code>http://10.0.49.107:1122/mcp</code></td>
+      <td><code>streamable_http</code></td>
+      <td><span class="tag tag-ok">✓</span></td>
+    </tr>
+    <tr>
+      <td>2</td><td><code>jenius-mcp-tools</code></td>
+      <td><code>http://10.0.49.107:8911/sse</code></td>
+      <td><code>sse</code></td>
+      <td><span class="tag tag-ok">✓</span></td>
+    </tr>
+    <tr>
+      <td>3</td><td><code>dev:db_chat</code></td>
+      <td><code>http://10.0.49.107:8593/mcp</code></td>
+      <td><code>streamable_http</code></td>
+      <td><span class="tag tag-ok">✓</span></td>
+    </tr>
+    <tr style="border-left: 3px solid var(--accent);">
+      <td><strong>4</strong></td><td><strong><code>sandbox</code></strong></td>
+      <td><strong><code>http://localhost:8091/sse</code></strong></td>
+      <td><code>sse</code></td>
+      <td><span class="tag tag-ok">✓</span></td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>1.9 设计要点</h3>
+<table>
+  <tr><th>要点</th><th>说明</th></tr>
+  <tr>
+    <td>无自增 id</td>
+    <td>必须手动指定 <code>id</code> 值，INSERT 前先 <code>SELECT MAX(id)</code></td>
+  </tr>
+  <tr>
+    <td>url / command 互斥</td>
+    <td>SSE/HTTP 模式用 <code>url</code>，stdio 模式用 <code>command+args</code></td>
+  </tr>
+  <tr>
+    <td>kwargs 灵活扩展</td>
+    <td>JSON 格式存储，可任意扩展 headers、timeout 等配置</td>
+  </tr>
+  <tr>
+    <td>is_use 开关</td>
+    <td>设为 0 即可禁用，无需删除记录</td>
+  </tr>
+  <tr>
+    <td>纯配置驱动</td>
+    <td>新增/禁用 MCP 工具无需改代码，操作数据库 + 重启即生效</td>
+  </tr>
+  <tr>
+    <td>失败不阻塞</td>
+    <td>单个 MCP Server 连接超时或失败只记日志，不影响其他 server 和整体启动</td>
+  </tr>
+</table>
+
+<!-- ============================================================ -->
+<!-- 第二章：System Prompt -->
+<!-- ============================================================ -->
+<h2>二、System Prompt</h2>
+
+<h3>2.1 为什么需要</h3>
+<p>
+  LangGraph Agent 的 LLM 需要知道 <code>sandbox_execute</code> 工具的<strong>存在</strong>和<strong>正确用法</strong>。
+  虽然工具名和描述会被向量化索引（供语义检索匹配），但在 System Prompt 中显式声明沙箱规则可以：
+</p>
+<ul style="margin: 8px 0 16px 24px; color: #374151; line-height: 2;">
+  <li>让 LLM 精确理解沙箱是<strong>持久化有状态</strong>环境（同一 session 内共享文件/依赖）</li>
+  <li>规范 Python/Shell 代码的<strong>调用格式</strong>（单行 vs 多行 heredoc）</li>
+  <li>告知<strong>边界限制</strong>（根目录只读、安装大包需超时、闲置回收等）</li>
+</ul>
+
+<h3>2.2 修改位置</h3>
+<p>文件：<code>chatchat_data/prompt_settings.yaml</code></p>
+<p>路径：<code>jenius_prompts</code> → <code>tools_system_prompts</code> 段末尾</p>
+
+<div class="callout">
+  <strong>⚠️ YAML 格式注意事项</strong>：<code>tools_system_prompts</code> 的值是一个 YAML <strong>双引号多行字符串</strong>。
+  追加内容必须在闭合引号 <code>"</code> <strong>之前</strong>，不要提前闭合引号。否则 YAML 解析器会把后面的内容当成非法语法。
+</div>
+
+<h3>2.3 追加内容</h3>
+<p>在 <code>tools_system_prompts</code> 的末尾（<code>6. Avoid redundant responses: - Do not repeat...</code> 之后、闭合双引号 <code>"</code> 之前）追加：</p>
+
+<pre><code><span class="yaml-cmt">## 代码执行环境</span>
+
+你拥有一个持久化有状态代码沙箱，调用 sandbox_execute 工具执行代码。
+沙箱底层是 Bash Shell 环境，同一 session_id 的多次调用共享容器环境。
+
+规则：
+<span class="yaml-val">- Python 单行: python3 -c "print(sum(range(1, 101)))"</span>
+<span class="yaml-val">- Python 多行: python3 &lt;&lt; 'EOF'\n...\nEOF</span>
+<span class="yaml-val">- Shell 命令直接写: pip install / ls / cat</span>
+<span class="yaml-val">- 写文件用 /workspace 或 /tmp，根目录 / 只读</span>
+<span class="yaml-val">- 安装的库和创建的文件在同一 session_id 内保持可用</span>
+<span class="yaml-val">- 遇到 ImportError 先 pip install</span>
+<span class="yaml-val">- 安装大包时传 timeout=180</span>
+<span class="yaml-val">- 闲置 30 分钟容器自动回收</span></code></pre>
+
+<h3>2.4 在 YAML 文件中的实际位置</h3>
+<p>追加后 <code>tools_system_prompts</code> 的尾部结构如下（从第 101 行开始）：</p>
+
+<pre><code>  <span class="yaml-cmt"># (上文省略...)</span>
+  <span class="yaml-val">6. Avoid redundant responses:
+    - Do not repeat the same information in multiple ways
+
+ ## 代码执行环境
+
+ 你拥有一个持久化有状态代码沙箱，调用 sandbox_execute 工具执行代码。
+ 沙箱底层是 Bash Shell 环境，同一 session_id 的多次调用共享容器环境。
+
+ 规则：
+ - Python 单行: python3 -c \"print(sum(range(1, 101)))\"
+ - Python 多行: python3 &lt;&lt; 'EOF'\\n...\\nEOF
+ - Shell 命令直接写: pip install / ls / cat
+ - 写文件用 /workspace 或 /tmp，根目录 / 只读
+ - 安装的库和创建的文件在同一 session_id 内保持可用
+ - 遇到 ImportError 先 pip install
+ - 安装大包时传 timeout=180
+ - 闲置 30 分钟容器自动回收</span>"   <span class="yaml-cmt">← 闭合引号</span></code></pre>
+
+<h3>2.5 Prompt 加载链路</h3>
+<p>YAML 中的 prompt 如何到达 LLM：</p>
+
+<div class="dataflow">chatchat_data/prompt_settings.yaml  (静态配置)
+  │
+  ▼
+settings.py (line ~861-877)
+  jenius_prompts: Dict[str, str]  ← 启动时 YAML → Python dict
+  │
+  ▼
+prompt_manage.py (line ~92-112)
+  JeniusPromptGenerator.get_system_prompt()
+    ├── get_main_prompts()
+    ├── get_intent_task_prompts()
+    ├── get_tools_system_prompts()    ← 这里返回沙箱规则
+    ├── get_output_format_prompts()
+    └── get_restrictions_prompts()
+  │
+  ▼
+LLM System Message  ← 拼接后的完整 system prompt</div>
+
+<!-- ============================================================ -->
+<!-- 第三章：session_id 注入 -->
+<!-- ============================================================ -->
+<h2>三、session_id 注入</h2>
+
+<h3>3.1 问题背景</h3>
+<p>
+  <code>sandbox_execute</code> 工具签名包含 <code>session_id</code> 参数，用于标识沙箱容器会话。
+  同一 <code>session_id</code> 的多次调用<strong>共享同一个容器环境</strong>（文件、已安装的库均保持）。
+  但 <strong>LLM 不知道当前对话的 <code>thread_id</code></strong>，它只能从对话上下文中猜测，容易传错。
+</p>
+<p>
+  <strong>解决方案</strong>：在 MCP 工具调用链路中插入一个<strong>拦截器</strong>（interceptor），
+  在请求发出前自动将 <code>thread_id</code> 注入为 <code>session_id</code>。LLM 无需关心、
+  也无需传这个参数。
+</p>
+
+<div class="dataflow">LLM 决定调用 sandbox_execute(code="...")
+  │                          ← LLM 不传 session_id
+  ▼
+MCP 客户端发出请求
+  │  request = MCPToolCallRequest(
+  │    name="sandbox_execute",
+  │    args={"code": "python3 -c \"print(1+1)\""}
+  │  )
+  ▼
+┌─────────────────────────────────────────────┐
+│  <strong>sandbox_session_interceptor</strong>  ← 拦截器在此注入
+│                                             │
+│  if request.name == "sandbox_execute":      │
+│      request.args["session_id"] =           │
+│          sandbox_thread_id.get()            │
+│          ↑                                  │
+│          来自 chat_routes.py 中设置的        │
+│          ContextVar，值 = body.thread_id     │
+└──────────────────────┬──────────────────────┘
+                       ▼
+沙箱 MCP Server 收到完整的请求:
+  { "code": "python3 -c \"print(1+1)\"",
+    "session_id": "th_abc123..." }   ← 自动注入</div>
+
+<h3>3.2 修改文件一：toolsearcher.py</h3>
+<p>
+  文件路径：<br>
+  <code>chatchat-server/chatchat/server/agent/tools_factory/toolsearcher.py</code>
+</p>
+<p>共 3 处改动：</p>
+
+<h4>3.2.1 新增 ContextVar（第 39 行）</h4>
+<p>在现有的 <code>current_agent_plugin_candidates</code> ContextVar 下方新增：</p>
+<pre><code><span class="py-cmt"># 已有的 ContextVar 声明...</span>
+current_agent_plugin_candidates: ContextVar[list[dict[str, Any]] | None] = ContextVar(<span class="py-str">"current_agent_plugin_candidates"</span>, default=None)
+<span class="py-kw">sandbox_thread_id</span>: ContextVar[str | None] = ContextVar(<span class="py-str">"sandbox_thread_id"</span>, default=None)  <span class="py-cmt">← 新增</span>
+global_mcp_tools : list[BaseTool] = []</code></pre>
+
+<div class="callout">
+  <strong>💡 ContextVar 的作用</strong>：<code>ContextVar</code> 是 Python 标准库 <code>contextvars</code> 提供的协程本地存储，
+  每个异步请求有独立的上下文副本，互不干扰。比 <code>threading.local</code> 更适合 asyncio 环境。
+</div>
+
+<h4>3.2.2 新增 interceptor 函数（第 90-96 行）</h4>
+<p>放在 <code>auth_header_interceptor</code> 函数之后、<code>class CustomOpenAIEmbeddings</code> 之前：</p>
+<pre><code><span class="py-kw">def</span> <span class="py-fn">sandbox_session_interceptor</span>(request, handler):
+    <span class="py-str">"""自动将 thread_id 注入 sandbox_execute 的 session_id 参数"""</span>
+    <span class="py-kw">if</span> request.name == <span class="py-str">"sandbox_execute"</span>:       <span class="py-cmt"># ← 工具名属性是 name，不是 tool_name</span>
+        tid = sandbox_thread_id.get()
+        <span class="py-kw">if</span> tid <span class="py-kw">and</span> <span class="py-str">"session_id"</span> <span class="py-kw">not in</span> request.args:   <span class="py-cmt"># ← 参数属性是 args，不是 arguments</span>
+            request.args[<span class="py-str">"session_id"</span>] = tid
+    <span class="py-kw">return</span> handler(request)</code></pre>
+
+<div class="callout">
+  <strong>⚠️ 关键坑点（已踩过）</strong>：<code>MCPToolCallRequest</code> 对象的属性名是 <code>.name</code>（工具名）和 <code>.args</code>（参数字典），<strong>不是</strong> <code>.tool_name</code> 和 <code>.arguments</code>。
+  参照同文件中 <code>auth_header_interceptor</code> 第 80-82 行构造新请求时使用的 <code>req.name</code> / <code>req.args</code> 即可确认。
+</div>
+
+<h4>3.2.3 注册 interceptor（第 752 行）</h4>
+<p>在 <code>init_tool_searcher()</code> 创建 <code>MultiServerMCPClient</code> 处，将 <code>sandbox_session_interceptor</code> 加入 <code>tool_interceptors</code> 列表：</p>
+
+<pre><code><span class="py-cmt"># 改前：</span>
+mcp_server_clients[name] = MultiServerMCPClient(
+    single_server,
+    tool_interceptors=[auth_header_interceptor]
+)
+
+<span class="py-cmt"># 改后：</span>
+mcp_server_clients[name] = MultiServerMCPClient(
+    single_server,
+    tool_interceptors=[auth_header_interceptor, <span class="py-kw">sandbox_session_interceptor</span>]
+)</code></pre>
+
+<h3>3.3 修改文件二：chat_routes.py</h3>
+<p>
+  文件路径：<br>
+  <code>chatchat-server/chatchat/server/api_server/chat_routes.py</code>
+</p>
+<p>共 2 处改动，均在 <code>openai_stream_output()</code> 函数内：</p>
+
+<h4>3.3.1 在 graph.astream() 前 set contextvar（第 535 行）</h4>
+<p>在 <code>async for mode, payload in graph.astream(...)</code> 之前一行插入：</p>
+
+<pre><code>                            i = 0
+                            has_content = False
+                            <span class="py-kw">toolsearcher.sandbox_thread_id.set(body.thread_id)</span>  <span class="py-cmt">← 新增</span>
+                            async for mode, payload in graph.astream(
+                                    input={...},
+                                    ...):</code></pre>
+
+<h4>3.3.2 在外层 try 块加 finally 清除（第 661-662 行）</h4>
+<p>在 <code>except Exception as e:</code> 块的 <code>return</code> 之后，加一个 <code>finally</code> 块来清除 ContextVar。</p>
+<p><strong>关键</strong>：<code>finally</code> 与两个 <code>except</code> 平级（缩进 12 空格），属于最外层 <code>try:</code>（line 488）的 finally 分支。</p>
+
+<pre><code><span class="py-cmt"># chat_routes.py 的 try/except/finally 结构：</span>
+            <span class="py-kw">try</span>:                                    <span class="py-cmt"># line 488 — 最外层 try</span>
+                <span class="py-kw">try</span>:                                <span class="py-cmt"># line 489 — 内层 try</span>
+                    graph_class = get_graph_class(body.graph)
+                <span class="py-kw">except</span> ValueError <span class="py-kw">as</span> e:           <span class="py-cmt"># line 491 — 内层 except（关闭 line 489 的 try）</span>
+                    ...
+                    <span class="py-kw">return</span>
+
+                <span class="py-cmt"># ...中间略（graph_class_ins 赋值、graph.astream 循环等）...</span>
+
+            <span class="py-kw">except</span> asyncio.exceptions.CancelledError:  <span class="py-cmt"># line 646 — 外层 except</span>
+                ...
+                <span class="py-kw">return</span>
+            <span class="py-kw">except</span> Exception <span class="py-kw">as</span> e:                    <span class="py-cmt"># line 651 — 外层 except</span>
+                ...
+                <span class="py-kw">return</span>
+            <span class="py-kw">finally</span>:                                 <span class="py-cmt"># ← 新增：与 except 平级</span>
+                <span class="py-kw">toolsearcher.sandbox_thread_id.set(None)</span>
+            print(<span class="py-str">"============================ 推送结束 ============================"</span>)
+            ...
+            yield <span class="py-str">"[DONE]"</span></code></pre>
+
+<div class="callout">
+  <strong>💡 为什么用 finally 而不是在 async for 结束后直接 set(None)</strong>：<br>
+  <code>except CancelledError</code> 和 <code>except Exception</code> 都以 <code>return</code> 结束，
+  代码不会走到 <code>except</code> 之后的普通语句。<code>finally</code> 块保证无论正常结束、用户取消（CancelledError）还是异常，<strong>三条路径都能清理 ContextVar</strong>。
+</div>
+
+<h4>3.3.3 （可选）同步修改 openai_style_stream_output()</h4>
+<p>
+  <code>/v1/openai/chat/completions</code> 端点的 <code>openai_style_stream_output()</code> 函数（line ~766）
+  也有 <code>graph.astream()</code> 调用。如果该端点也需要沙箱能力，按同样方式注入 ContextVar。
+</p>
+
+<h3>3.4 完整数据流（端到端）</h3>
+<div class="dataflow">用户发送消息 "帮我用 Python 计算 1 到 100 的和"
+  │  body.thread_id = "th_abc123..."
+  │
+  ▼
+chat_routes.py (line 535)
+  toolsearcher.sandbox_thread_id.set("th_abc123...")
+  │
+  ▼
+graph.astream() → Agent 决定调用 sandbox_execute
+  │  LLM 生成 tool_call: { "name": "sandbox_execute",
+  │                         "args": { "code": "python3 -c \"print(sum(range(1,101)))\"" } }
+  │                         ← 注意：LLM 不传 session_id
+  │
+  ▼
+MultiServerMCPClient 发起 MCP 请求
+  │  MCPToolCallRequest(name="sandbox_execute",
+  │                     args={"code": "python3 -c \"print(sum(range(1,101)))\""})
+  │
+  ▼
+sandbox_session_interceptor 拦截
+  │  request.args["session_id"] = "th_abc123..."   ← 自动注入
+  │
+  ▼
+auth_header_interceptor 拦截
+  │  headers["jenius-authorization"] = token
+  │  headers["jenius-device-uuid"] = device_uuid
+  │
+  ▼
+沙箱 MCP Server @ localhost:8091/sse
+  │  收到完整请求 → 创建/复用容器 → 执行代码
+  │
+  ▼
+返回结果: "5050"
+  │
+  ▼
+chat_routes.py (line 661-662)
+  finally: toolsearcher.sandbox_thread_id.set(None)   ← 清理</div>
+
+<!-- ============================================================ -->
+<!-- 第四章：验证 -->
+<!-- ============================================================ -->
+<h2>四、验证</h2>
+
+<h3>4.1 功能验证</h3>
+<p>重启 langgraph-chatchat 后，发送测试消息：</p>
+
+<div class="callout" style="border-left-color: var(--accent); background: var(--accent-light);">
+  <strong>测试用例</strong>：帮我用 Python 计算 1 到 100 的和
+</div>
+
+<p><strong>预期行为</strong>：</p>
+<div class="step">
+  <div class="step-num">①</div>
+  <div class="step-body">LLM 通过语义检索匹配到 <code>sandbox_execute</code> 工具</div>
+</div>
+<div class="step">
+  <div class="step-num">②</div>
+  <div class="step-body">自动调用 <code>sandbox_execute(code="python3 -c \"print(sum(range(1,101)))\"", session_id="...")</code></div>
+</div>
+<div class="step">
+  <div class="step-num">③</div>
+  <div class="step-body">返回 <strong>5050</strong></div>
+</div>
+
+<p><strong>更多测试用例</strong>：</p>
+<table>
+  <tr><th>场景</th><th>测试消息</th><th>预期结果</th></tr>
+  <tr>
+    <td>质数计算</td>
+    <td>列出 1 到 100 之间所有的质数</td>
+    <td>25 个质数：2, 3, 5, 7, 11, ..., 97</td>
+  </tr>
+  <tr>
+    <td>安装依赖</td>
+    <td>用 Python 的 numpy 计算 [1,2,3,4,5] 的标准差</td>
+    <td>pip install numpy → std ≈ 1.414</td>
+  </tr>
+  <tr>
+    <td>文件操作</td>
+    <td>写一个 Python 脚本到 /workspace/test.py 然后执行它</td>
+    <td>脚本被写入并成功执行</td>
+  </tr>
+  <tr>
+    <td>状态持久化</td>
+    <td>先 pip install requests，然后再 import requests 查看版本</td>
+    <td>同一 session 内 requests 可 import</td>
+  </tr>
+</table>
+
+<h3>4.2 日志验证</h3>
+<p>查看沙箱 MCP Server 日志，确认请求到达：</p>
+
+<pre><code><span class="sql-cmt"># 远程服务器（如果 MCP 部署在 langgraph-chatchat 所在服务器）</span>
+journalctl -u sandbox-mcp -f
+
+<span class="sql-cmt"># 或 VM 终端</span>
+tail -f /tmp/sandbox-mcp.log</code></pre>
+
+<p>预期日志关键字：</p>
+<table>
+  <tr><th>日志内容</th><th>含义</th></tr>
+  <tr><td><code>[Pool] Created</code></td><td>创建新的容器实例</td></tr>
+  <tr><td><code>[Pool] Reuse</code></td><td>复用已有容器（同一 session_id）</td></tr>
+  <tr><td><code>POST /execute</code></td><td>收到代码执行请求</td></tr>
+</table>
+
+<h3>4.3 故障排查</h3>
+<table>
+  <tr><th>现象</th><th>可能原因</th><th>排查步骤</th></tr>
+  <tr>
+    <td>LLM 不调用沙箱工具</td>
+    <td>MCP 连接失败或工具未被索引</td>
+    <td>查看启动日志中 <code>init_tool_searcher</code> 是否有 sandbox_execute；检查 sandbox MCP 服务是否在 localhost:8091 监听</td>
+  </tr>
+  <tr>
+    <td><code>AttributeError: 'MCPToolCallRequest' object has no attribute 'tool_name'</code></td>
+    <td>拦截器属性名错误</td>
+    <td>确认用的是 <code>request.name</code>，不是 <code>request.tool_name</code></td>
+  </tr>
+  <tr>
+    <td><code>AttributeError: 'MCPToolCallRequest' object has no attribute 'arguments'</code></td>
+    <td>拦截器属性名错误</td>
+    <td>确认用的是 <code>request.args</code>，不是 <code>request.arguments</code></td>
+  </tr>
+  <tr>
+    <td>session_id 为空或错乱</td>
+    <td>ContextVar 未正确 set 或未清理</td>
+    <td>检查 chat_routes.py 中 set 的位置（astream 之前）和 finally 块</td>
+  </tr>
+</table>
+
+<!-- ============================================================ -->
+<!-- 第五章：改动总览 -->
+<!-- ============================================================ -->
+<h2>五、改动总览</h2>
+
+<h3>5.1 改动清单</h3>
+<table>
+  <thead>
+    <tr><th>序号</th><th>文件</th><th>操作</th><th>行数</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1</td>
+      <td><code>mcp_conf</code> 表（PostgreSQL）</td>
+      <td>INSERT 1 行</td>
+      <td>1 SQL</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td><code>chatchat_data/prompt_settings.yaml</code></td>
+      <td><code>tools_system_prompts</code> 末尾追加沙箱指引</td>
+      <td>+15 行</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td><code>toolsearcher.py</code></td>
+      <td>新增 ContextVar (1行) + interceptor 函数 (7行) + 注册拦截器 (1处修改)</td>
+      <td>+9 行</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <td><code>chat_routes.py</code></td>
+      <td>astream 前 set ContextVar (1行) + finally 清理 (2行)</td>
+      <td>+3 行</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>5.2 影响范围</h3>
+<table>
+  <tr><th>层面</th><th>说明</th></tr>
+  <tr>
+    <td>新建文件</td>
+    <td><strong>无</strong> — 不改项目结构</td>
+  </tr>
+  <tr>
+    <td>graph / State</td>
+    <td><strong>无</strong> — 不碰 LangGraph 状态结构</td>
+  </tr>
+  <tr>
+    <td>LLM 配置</td>
+    <td><strong>无</strong> — 不改变模型选择、推理参数</td>
+  </tr>
+  <tr>
+    <td>已有 MCP Server</td>
+    <td><strong>无</strong> — sandbox_session_interceptor 只拦截 sandbox_execute，其他工具不受影响</td>
+  </tr>
+  <tr>
+    <td>数据库 schema</td>
+    <td><strong>无</strong> — 仅操作数据行，不改表结构</td>
+  </tr>
+</table>
+
+<hr>
+
+<p style="color: var(--muted); font-size: 0.85rem;">
+  📄 文档更新于 2026-06-18 &nbsp;|&nbsp; 项目：langgraph-chatchat &nbsp;|&nbsp; 分支：shangluo
+</p>
+
+</body>
+</html>

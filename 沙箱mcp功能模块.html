@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>沙箱 MCP 功能模块 — Jenius</title>
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        mono: ['JetBrains Mono', 'Fira Code', 'monospace'],
+      },
+      colors: {
+        brand: {
+          50: '#eef2ff', 100: '#e0e7ff', 200: '#c7d2fe', 300: '#a5b4fc',
+          400: '#818cf8', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca',
+          800: '#3730a3', 900: '#312e81', 950: '#1e1b4b',
+        },
+        surface: {
+          DEFAULT: '#f8fafc',
+          card: '#ffffff',
+          muted: '#f1f5f9',
+        }
+      }
+    }
+  }
+}
+</script>
+
+<!-- Highlight.js -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/tokyo-night-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/sql.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/yaml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/bash.min.js"></script>
+
+<style>
+  :root {
+    --header-h: 64px;
+  }
+
+  /* Smooth scroll */
+  html { scroll-behavior: smooth; }
+
+  /* Glass header */
+  .glass-header {
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  }
+
+  /* Tab active indicator */
+  .tab-link.active {
+    background: #eef2ff;
+    color: #4f46e5;
+    border-left: 3px solid #4f46e5;
+    font-weight: 600;
+  }
+  .tab-link:not(.active):hover {
+    background: #f8fafc;
+    color: #4338ca;
+  }
+
+  /* macOS dots */
+  .code-block-wrapper {
+    position: relative;
+    background: #1a1b26;
+    border-radius: 12px;
+    overflow: hidden;
+    margin: 1.25rem 0 1.75rem;
+    box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1);
+  }
+  .code-dots {
+    display: flex; gap: 8px; padding: 14px 18px 0;
+    background: #1a1b26; border-radius: 12px 12px 0 0;
+  }
+  .code-dots span { width: 12px; height: 12px; border-radius: 50%; }
+  .code-dots .dot-red    { background: #ff5f56; }
+  .code-dots .dot-yellow { background: #ffbd2e; }
+  .code-dots .dot-green  { background: #27c93f; }
+  .code-block-wrapper pre {
+    margin: 0; padding: 10px 18px 18px;
+    background: transparent; border-radius: 0;
+    font-family: 'JetBrains Mono','Fira Code',monospace;
+    font-size: 0.82rem; line-height: 1.7;
+    overflow-x: auto;
+  }
+  .code-block-wrapper pre code { background: transparent !important; padding: 0 !important; }
+
+  /* Inline code */
+  .inline-code {
+    font-family: 'JetBrains Mono','Fira Code',monospace;
+    font-size: 0.85em;
+    background: #f1f5f9; color: #4338ca;
+    padding: 2px 7px; border-radius: 5px;
+    font-weight: 500;
+  }
+
+  /* Tables */
+  .modern-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+  .modern-table thead th {
+    text-align: left; padding: 10px 14px; font-weight: 600;
+    background: #f8fafc; color: #475569; font-size: 0.8rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+    border-bottom: 2px solid #e2e8f0;
+  }
+  .modern-table tbody td {
+    padding: 10px 14px; border-bottom: 1px solid #f1f5f9; color: #334155;
+  }
+  .modern-table tbody tr:hover td { background: #f8fafc; }
+
+  /* Cards */
+  .info-card {
+    background: #f0f4ff; border: 1px solid #e0e7ff;
+    border-radius: 12px; padding: 20px 24px; margin: 1.25rem 0 1.75rem;
+    font-family: 'JetBrains Mono','Fira Code',monospace;
+    font-size: 0.82rem; line-height: 2; white-space: pre-wrap;
+    color: #1e3a5f;
+  }
+  .file-card {
+    background: #fff; border: 1px solid #e5e7eb; border-radius: 12px;
+    padding: 20px 24px; margin: 1.25rem 0 1.75rem;
+    transition: box-shadow 0.2s;
+  }
+  .file-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+
+  /* Callouts */
+  .callout {
+    border-left: 4px solid #f59e0b; background: #fffbeb;
+    padding: 14px 18px; margin: 1.25rem 0; border-radius: 0 8px 8px 0;
+    font-size: 0.9rem; color: #78350f;
+  }
+  .callout.info { border-left-color: #4f46e5; background: #eef2ff; color: #1e3a5f; }
+
+  /* Tags */
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; }
+  .badge-green  { background: #d1fae5; color: #065f46; }
+  .badge-amber  { background: #fef3c7; color: #92400e; }
+  .badge-indigo { background: #e0e7ff; color: #3730a3; }
+
+  /* Step numbers */
+  .step-num {
+    flex-shrink: 0; width: 28px; height: 28px;
+    background: #4f46e5; color: #fff; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.8rem; font-weight: 700;
+  }
+
+  /* Responsive sidebar */
+  @media (max-width: 768px) {
+    .sidebar { display: none; }
+    .sidebar.open { display: block; position: fixed; top: var(--header-h); left: 0; right: 0; bottom: 0; z-index: 50; background: #fff; overflow-y: auto; padding: 16px; }
+    .main-content { margin-left: 0 !important; }
+  }
+
+  /* h1-h4 styling */
+  .content h2 { font-size: 1.4rem; font-weight: 700; color: #1e293b; margin-top: 2.5rem; margin-bottom: 0.75rem; padding-bottom: 0.5rem; border-bottom: 2px solid #f1f5f9; }
+  .content h3 { font-size: 1.1rem; font-weight: 600; color: #334155; margin-top: 1.75rem; margin-bottom: 0.5rem; }
+  .content h4 { font-size: 0.95rem; font-weight: 600; color: #475569; margin-top: 1.25rem; margin-bottom: 0.5rem; }
+  .content p  { margin-bottom: 1rem; color: #475569; line-height: 1.75; }
+</style>
+</head>
+<body class="bg-surface font-sans antialiased">
+
+<!-- ════════════════════════ HEADER ════════════════════════ -->
+<header class="glass-header fixed top-0 left-0 right-0 z-40 h-16 flex items-center px-6">
+  <div class="flex items-center gap-3">
+    <div class="w-9 h-9 rounded-lg bg-brand-600 flex items-center justify-center text-white font-bold text-sm shadow-lg shadow-brand-600/25">S</div>
+    <div>
+      <h1 class="text-base font-bold text-slate-800 leading-tight">沙箱 MCP 功能模块</h1>
+      <p class="text-xs text-slate-400 leading-tight">Jenius Sandbox · AI Code Execution</p>
+    </div>
+  </div>
+  <div class="ml-auto flex items-center gap-3">
+    <span class="badge badge-green">v1.0</span>
+    <span class="text-xs text-slate-400 hidden sm:inline">2026-06-18</span>
+  </div>
+</header>
+
+<!-- ════════════════════════ LAYOUT ════════════════════════ -->
+<div class="flex pt-16">
+
+<!-- SIDEBAR -->
+<aside class="sidebar w-60 flex-shrink-0 hidden md:block fixed top-16 left-0 bottom-0 bg-white border-r border-slate-100 overflow-y-auto z-30">
+  <nav class="p-4 space-y-1">
+    <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider px-3 py-2">导航</div>
+    <button class="tab-link active w-full text-left px-3 py-2.5 rounded-r-lg text-sm transition-colors border-l-3 border-transparent" onclick="switchTab(event, 'tab-overview')" id="tab-btn-overview">
+      <span class="flex items-center gap-2">📋 概述</span>
+    </button>
+    <button class="tab-link w-full text-left px-3 py-2.5 rounded-r-lg text-sm transition-colors border-l-3 border-transparent" onclick="switchTab(event, 'tab-gateway')" id="tab-btn-gateway">
+      <span class="flex items-center gap-2">⚙️ 网关实现</span>
+    </button>
+    <button class="tab-link w-full text-left px-3 py-2.5 rounded-r-lg text-sm transition-colors border-l-3 border-transparent" onclick="switchTab(event, 'tab-mcp')" id="tab-btn-mcp">
+      <span class="flex items-center gap-2">🔌 MCP Server</span>
+    </button>
+    <button class="tab-link w-full text-left px-3 py-2.5 rounded-r-lg text-sm transition-colors border-l-3 border-transparent" onclick="switchTab(event, 'tab-local')" id="tab-btn-local">
+      <span class="flex items-center gap-2">🧪 本地测试</span>
+    </button>
+    <button class="tab-link w-full text-left px-3 py-2.5 rounded-r-lg text-sm transition-colors border-l-3 border-transparent" onclick="switchTab(event, 'tab-remote')" id="tab-btn-remote">
+      <span class="flex items-center gap-2">🌐 远程接入</span>
+    </button>
+    <button class="tab-link w-full text-left px-3 py-2.5 rounded-r-lg text-sm transition-colors border-l-3 border-transparent" onclick="switchTab(event, 'tab-startup')" id="tab-btn-startup">
+      <span class="flex items-center gap-2">🚀 启动指南</span>
+    </button>
+    <button class="tab-link w-full text-left px-3 py-2.5 rounded-r-lg text-sm transition-colors border-l-3 border-transparent" onclick="switchTab(event, 'tab-ref')" id="tab-btn-ref">
+      <span class="flex items-center gap-2">📚 附录</span>
+    </button>
+  </nav>
+</aside>
+
+<!-- MAIN CONTENT -->
+<main class="main-content flex-1 md:ml-60 min-h-screen">
+
+<div class="content max-w-3xl mx-auto px-6 py-8">
+
+<!-- ================================================================ -->
+<!-- TAB: 概述 -->
+<!-- ================================================================ -->
+<div id="tab-overview" class="tab-panel block">
+
+<h2>项目简介</h2>
+<p>沙箱 MCP 模块是一个<strong class="text-slate-900">基于 Docker 的有状态代码执行沙箱系统</strong>，让 LLM Agent 在对话中安全地执行 Python/Shell 代码，并通过 MCP 协议对外暴露。整个系统分四层：Docker 容器运行环境 → 沙箱调度网关 → MCP 协议封装层 → 客户端。</p>
+
+<h3>沙箱能力概览</h3>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+  <div class="bg-white rounded-xl border border-slate-100 p-4 flex gap-3 items-start">
+    <span class="text-xl">🐍</span><div><strong class="text-slate-800 text-sm">Python 执行</strong><p class="text-xs text-slate-500 mt-0.5">python3 -c (单行) / heredoc (多行)</p></div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-100 p-4 flex gap-3 items-start">
+    <span class="text-xl">📦</span><div><strong class="text-slate-800 text-sm">pip 包管理</strong><p class="text-xs text-slate-500 mt-0.5">支持 numpy/pandas, timeout=180</p></div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-100 p-4 flex gap-3 items-start">
+    <span class="text-xl">💾</span><div><strong class="text-slate-800 text-sm">文件持久化</strong><p class="text-xs text-slate-500 mt-0.5">/workspace 和 /tmp 可写, 跨调用保持</p></div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-100 p-4 flex gap-3 items-start">
+    <span class="text-xl">🔄</span><div><strong class="text-slate-800 text-sm">有状态复用</strong><p class="text-xs text-slate-500 mt-0.5">同 session_id 共享容器环境</p></div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-100 p-4 flex gap-3 items-start">
+    <span class="text-xl">🔒</span><div><strong class="text-slate-800 text-sm">容器隔离</strong><p class="text-xs text-slate-500 mt-0.5">不同 session_id 环境完全隔离</p></div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-100 p-4 flex gap-3 items-start">
+    <span class="text-xl">🗑️</span><div><strong class="text-slate-800 text-sm">自动回收</strong><p class="text-xs text-slate-500 mt-0.5">闲置 5min 自动销毁</p></div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-100 p-4 flex gap-3 items-start">
+    <span class="text-xl">⚡</span><div><strong class="text-slate-800 text-sm">容量控制</strong><p class="text-xs text-slate-500 mt-0.5">Semaphore(20), 超限 503</p></div>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-100 p-4 flex gap-3 items-start">
+    <span class="text-xl">🛡️</span><div><strong class="text-slate-800 text-sm">Token 鉴权</strong><p class="text-xs text-slate-500 mt-0.5">Bearer Token, 401 拒绝</p></div>
+  </div>
+</div>
+
+<h3>资源配置</h3>
+
+<h4>单个容器</h4>
+<table class="modern-table">
+  <thead><tr><th>资源</th><th>配额</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>内存</td><td><strong>512 MB</strong></td><td>Docker mem_limit，超限触发 OOM Kill</td></tr>
+    <tr><td>CPU</td><td><strong>1 核</strong></td><td>Docker nano_cpus=1e9，可超分</td></tr>
+    <tr><td>磁盘</td><td><strong>~2 GB</strong></td><td>镜像层 (~1.5G) + 可写层 + pip 安装的包</td></tr>
+    <tr><td>端口</td><td><strong>1 个</strong></td><td>宿主机 8011-8100 范围内分配</td></tr>
+  </tbody>
+</table>
+
+<h4>服务器配置推荐</h4>
+<table class="modern-table">
+  <thead><tr><th>规模</th><th>内存</th><th>CPU</th><th>磁盘</th><th>适用</th></tr></thead>
+  <tbody>
+    <tr><td><strong>最低</strong></td><td>4 GB</td><td>2 核</td><td>20 GB</td><td>测试 1-2 个容器</td></tr>
+    <tr><td><strong>推荐</strong></td><td>16 GB</td><td>8 核</td><td>40 GB</td><td>生产环境 ~10 并发</td></tr>
+    <tr><td><strong>满配</strong></td><td>32 GB</td><td>16 核</td><td>80 GB</td><td>20 容器满负载 (max_sessions=20)</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <strong>计算逻辑</strong>：每容器 512MB × 20 = 10GB 容器内存 + 2GB Gateway/MCP + 2GB OS/Docker ≈ <strong>14GB 实际占用</strong>。CPU 可超分，8 核实际可支撑 20 容器（非满载）。磁盘大头是 Docker 镜像（~1.5GB），每个容器的可写层较小（pip 包 + 临时文件 ≈ 几百 MB）。
+</div>
+
+<h3>四层架构</h3>
+<div class="info-card">┌──────────────────────────────────────────────────────────────┐
+│  <strong>客户端层</strong>  Claude Desktop / langgraph-chatchat                │
+│  通过 SSE + Bearer Token 连接 MCP Server (端口 8090)              │
+└──────────────────────┬───────────────────────────────────────┘
+                       │ SSE (MCP 协议)
+┌──────────────────────▼───────────────────────────────────────┐
+│  <strong>MCP Server</strong>  (FastMCP, mcp_server/server.py)              │
+│  · SandboxPool: session_id → 网关容器映射, 同 session_id 复用     │
+│  · GC: 每 60s 扫描, idle > 5min 自动销毁 · 鉴权: ASGI middleware │
+└──────────────────────┬───────────────────────────────────────┘
+                       │ HTTP (127.0.0.1:8080)
+┌──────────────────────▼───────────────────────────────────────┐
+│  <strong>Sandbox Gateway</strong>  (FastAPI, gateway/)                       │
+│  · POST /session | POST /execute | DELETE /session/{id}     │
+│  · Semaphore(20) | command_timeout=180s | GC 后台任务         │
+└──────────────────────┬───────────────────────────────────────┘
+                       │ Docker SDK
+┌──────────────────────▼───────────────────────────────────────┐
+│  <strong>agent-server 容器</strong>  Python 3.13 + Bash · 512MB / 1 CPU      │
+│  内部协议: POST /api/bash/start_bash_command + 事件轮询          │
+└──────────────────────────────────────────────────────────────┘</div>
+
+<h3>关键配置一览</h3>
+<table class="modern-table">
+  <thead><tr><th>配置层</th><th>配置项</th><th>默认值</th><th>环境变量</th></tr></thead>
+  <tbody>
+    <tr><td rowspan="4" class="font-semibold">Gateway</td><td>最大容器数</td><td>20</td><td><code class="inline-code">SANDBOX_GW_MAX_SESSIONS</code></td></tr>
+    <tr><td>命令超时硬上限</td><td>180s</td><td><code class="inline-code">SANDBOX_GW_COMMAND_TIMEOUT</code></td></tr>
+    <tr><td>容器内存</td><td>512m</td><td><code class="inline-code">SANDBOX_GW_MAX_MEMORY</code></td></tr>
+    <tr><td>端口范围</td><td>8011-8100</td><td><code class="inline-code">SANDBOX_GW_HOST_PORT_START/END</code></td></tr>
+    <tr><td rowspan="4" class="font-semibold">MCP Server</td><td>沙箱池上限</td><td>20</td><td><code class="inline-code">SANDBOX_MCP_MAX_SANDBOXES</code></td></tr>
+    <tr><td>闲置超时</td><td>300s</td><td><code class="inline-code">SANDBOX_MCP_IDLE_TIMEOUT</code></td></tr>
+    <tr><td>GC 扫描间隔</td><td>60s</td><td><code class="inline-code">SANDBOX_MCP_GC_INTERVAL</code></td></tr>
+    <tr><td>鉴权 Token</td><td>(需修改)</td><td><code class="inline-code">SANDBOX_MCP_TOKEN</code></td></tr>
+  </tbody>
+</table>
+
+<h3>一次完整的代码执行流程</h3>
+<div class="info-card">用户: "用 Python 计算 1+1" → LLM 决定调用 sandbox_execute
+  │
+  ▼
+<strong>Step 1: MCP 协议层</strong>
+  Client → [SSE + Token] → sandbox_execute(session_id="th-001", code="python3 -c \"print(1+1)\"")
+  │
+  ▼
+<strong>Step 2: 沙箱池查找/创建</strong>
+  SandboxPool.get_or_create("th-001")
+    ├─ 已存在? → touch() → 复用容器
+    └─ 不存在? → POST /session → Docker run → 新容器 → 等待就绪 (≤60s)
+  │
+  ▼
+<strong>Step 3: 执行代码</strong>
+  POST /execute → start_bash_command → command_id → 轮询 BashOutput → exit_code=0, stdout="2"
+  │
+  ▼
+<strong>Step 4: 返回</strong>
+  LLM 收到结果 → 回复用户: "1+1 = 2"
+  │
+  ▼
+<strong>Step 5: 自动回收</strong>
+  GC (每 60s): idle_seconds > 1800? → DELETE /session/{id} → docker stop</div>
+
+<h3>项目文件结构</h3>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-plaintext">sandbox/
+├── gateway/                     ← 沙箱调度网关 (FastAPI + Docker SDK)
+│   ├── config.py                · 集中配置 (pydantic-settings)
+│   ├── models.py                · 请求/响应模型 (Pydantic)
+│   ├── sandbox_manager.py       · 核心: 容器生命周期 + 异步协议封装
+│   ├── main.py                  · FastAPI 入口 (5 端点 + lifespan)
+│   ├── gc.py                    · GC 后台任务
+│   └── requirements.txt
+├── mcp_server/                  ← MCP 协议封装层 (FastMCP + SSE)
+│   ├── server.py                · 核心: SandboxPool / 鉴权 / GC / tool
+│   └── requirements.txt
+├── test_sandbox_tool.py         ← 网关直连测试
+├── test_mcp_e2e.py              ← MCP 协议端到端测试
+├── demo.py                      ← 容器内数据分析演示
+└── 沙箱mcp功能模块.html          ← 本文档</code></pre>
+</div>
+
+</div>
+
+<!-- ================================================================ -->
+<!-- TAB: 网关实现 -->
+<!-- ================================================================ -->
+<div id="tab-gateway" class="tab-panel hidden">
+
+<h2>网关实现详解</h2>
+<p>网关是一个 FastAPI 应用，负责 Docker 容器的完整生命周期管理。每个文件承担明确的职责。</p>
+
+<div class="file-card">
+<h4><code class="inline-code">gateway/config.py</code> — 配置中心</h4>
+<p>使用 <strong>pydantic-settings</strong> 实现类型安全的配置管理，所有配置项可通过 <code class="inline-code">SANDBOX_GW_*</code> 环境变量覆盖。</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">class Settings(BaseSettings):
+    # 沙箱镜像
+    sandbox_image: str = "ghcr.io/openhands/agent-server:latest-python"
+    host_port_start: int = 8011
+    host_port_end: int = 8100
+
+    # 资源配额
+    max_memory: str = "512m"
+    max_cpu: float = 1.0
+
+    # 容量控制
+    max_sessions: int = 20
+    capacity_wait_timeout: int = 30
+
+    # 超时
+    command_timeout: int = 180
+    poll_interval: float = 0.1
+
+    # GC
+    gc_interval_seconds: int = 60
+    session_idle_timeout_seconds: int = 1800
+
+    class Config:
+        env_prefix = "SANDBOX_GW_"</code></pre>
+</div>
+</div>
+
+<div class="file-card">
+<h4><code class="inline-code">gateway/models.py</code> — 数据模型</h4>
+<p>Pydantic 模型定义 API 契约，包含 503 容量满的专用错误响应。</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python"># 请求
+class SessionCreateRequest(BaseModel):
+    language: str = "python"
+    image: Optional[str] = None
+
+class ExecuteRequest(BaseModel):
+    session_id: str; code: str
+    timeout: int = 60
+
+# 响应
+class SessionResponse(BaseModel):
+    session_id: str; status: str = "running"
+    host_port: int; created_at: datetime
+
+class ExecuteResponse(BaseModel):
+    session_id: str; exit_code: int
+    stdout: str; stderr: str
+
+# 容量满错误 (HTTP 503)
+class CapacityErrorResponse(BaseModel):
+    error: str = "CAPACITY_FULL"
+    message: str = "服务器繁忙，请稍后再试"
+    active_sessions: int; max_sessions: int</code></pre>
+</div>
+</div>
+
+<div class="file-card">
+<h4><code class="inline-code">gateway/sandbox_manager.py</code> — 核心引擎 (278 行)</h4>
+<p>三个核心类：<code class="inline-code">Session</code> → <code class="inline-code">SandboxManager</code> → <code class="inline-code">CapacityFullError</code>。</p>
+
+<h4>Session 类</h4>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">class Session:
+    """单个沙箱会话的状态跟踪"""
+    session_id: str         # "sandbox-a1b2c3d4e5f6"
+    container: Container    # docker SDK Container 对象
+    host_port: int          # 宿主机映射端口
+    created_at: datetime
+    last_active_at: datetime # 每次 execute 更新，GC 据此判断闲置
+
+    def touch(self):        # 更新最后活跃时间
+    def idle_seconds(self): # 已闲置秒数</code></pre>
+</div>
+
+<h4>create_session — 创建容器</h4>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">async def create_session(self, language="python", image=None) -> Session:
+    # Step 0: 等待容量槽位 (Semaphore + 超时)
+    await asyncio.wait_for(self._semaphore.acquire(),
+                           timeout=settings.capacity_wait_timeout)
+    try:
+        # Step 1: 分配端口 (跳过已占用的)
+        host_port = self._allocate_port()
+        # Step 2: Docker run (镜像拉取、资源限制、安全选项)
+        container = self._docker.containers.run(
+            image=image_name, detach=True,
+            mem_limit="512m", nano_cpus=1e9,
+            security_opt=["no-new-privileges:true"])
+        # Step 3: 等待容器内服务就绪 (最长 60s)
+        await self._wait_for_ready(host_port)
+        # Step 4: 注册到 sessions 字典
+        session_id = f"sandbox-{uuid.uuid4().hex[:12]}"
+        self._sessions[session_id] = Session(...)
+        return session
+    except:
+        self._semaphore.release()  # 创建失败, 释放槽位
+        raise</code></pre>
+</div>
+
+<h4>execute — 容器内异步协议封装 (最核心)</h4>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">async def execute(self, session_id, code, timeout=60) -> dict:
+    session = self._get_session(session_id)
+    session.touch()
+    effective_timeout = min(timeout, settings.command_timeout)  # 硬上限 180s
+
+    # Step 1: 发起 bash 命令
+    start_resp = await client.post(
+        f"http://127.0.0.1:{session.host_port}/api/bash/start_bash_command",
+        json={"command": code})
+    command_id = start_resp.json()["command_id"]
+
+    # Step 2: 轮询收集 BashOutput 事件流
+    while time.time() < deadline:
+        events = await client.get(
+            f"http://127.0.0.1:{port}/api/bash/bash_events/search",
+            params={"command_id__eq": command_id, "kind__eq": "BashOutput"})
+        if last_event.exit_code is not None: break
+        await asyncio.sleep(0.1)
+
+    return {"exit_code": 0, "stdout": "2", "stderr": ""}</code></pre>
+</div>
+
+<h4>destroy_session — 销毁容器 + 释放槽位</h4>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">async def destroy_session(self, session_id) -> bool:
+    session = self._sessions.pop(session_id, None)
+    session.container.stop(timeout=5)
+    self._semaphore.release()  # ← 归还容量槽位</code></pre>
+</div>
+</div>
+
+<div class="file-card">
+<h4><code class="inline-code">gateway/main.py</code> — FastAPI 入口</h4>
+<p>定义 5 个端点 + 应用生命周期 (GC 启动/停止) + 容量满 503 处理。</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">@app.post("/api/v1/sandbox/session", status_code=201)
+async def create_session(body: SessionCreateRequest):
+    try:
+        session = await manager.create_session(...)
+    except CapacityFullError as e:
+        raise HTTPException(status_code=503, detail={
+            "error": "CAPACITY_FULL",
+            "message": "服务器繁忙，请稍后再试",
+            "active_sessions": e.active_count,
+            "max_sessions": e.max_count})
+
+@app.post("/api/v1/sandbox/execute")
+async def execute_code(body: ExecuteRequest):  # 同步等待异步轮询
+
+@app.delete("/api/v1/sandbox/session/{session_id}")
+async def destroy_session(session_id: str):    # 销毁 + semaphore.release
+
+@app.get("/api/v1/sandbox/sessions")
+async def list_sessions():                     # 调试用
+
+@app.get("/health")
+async def health():                            # 健康检查</code></pre>
+</div>
+</div>
+
+<div class="file-card">
+<h4><code class="inline-code">gateway/gc.py</code> — 垃圾回收</h4>
+<p>独立的 asyncio 后台任务，每 60s 扫描，销毁闲置超过 30min 的会话。</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">class GarbageCollector:
+    async def _gc_loop(self):
+        while True:
+            await asyncio.sleep(settings.gc_interval_seconds)  # 60s
+            await self._manager.gc_idle_sessions()             # 扫描 + 销毁</code></pre>
+</div>
+</div>
+
+<h3>容器通信协议</h3>
+<div class="info-card">POST /api/bash/start_bash_command {"command": "echo hello"}
+  → {"command_id": "60824fce..."}
+
+轮询 GET /api/bash/bash_events/search
+  ?command_id__eq=xxx&kind__eq=BashOutput&sort_order=TIMESTAMP
+  → {"items": [{"exit_code": 0, "stdout": "hello\n", "stderr": null}]}
+
+exit_code != null 表示命令执行完毕</div>
+
+<h3>网关 API 契约速查</h3>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-bash"># 创建会话
+POST /api/v1/sandbox/session  {"language": "python"}
+  → 201 {"session_id":"sandbox-a1b2...","status":"running"}
+
+# 执行代码
+POST /api/v1/sandbox/execute  {"session_id":"...","code":"...","timeout":60}
+  → 200 {"exit_code":0,"stdout":"2","stderr":""}
+
+# 容量满
+POST /api/v1/sandbox/session
+  → 503 {"detail":{"error":"CAPACITY_FULL",...}}
+
+# 销毁
+DELETE /api/v1/sandbox/session/{id}
+  → 200 {"session_id":"...","status":"terminated"}
+
+# 健康检查
+GET /health → {"status":"ok","active_sessions":0}</code></pre>
+</div>
+
+</div>
+
+<!-- ================================================================ -->
+<!-- TAB: MCP Server -->
+<!-- ================================================================ -->
+<div id="tab-mcp" class="tab-panel hidden">
+
+<h2>MCP Server 实现详解</h2>
+<p>MCP Server 是网关的<strong>包装层</strong>，负责将网关的 HTTP API 封装为 MCP 标准协议，解决三个核心问题：<strong>session_id 管理</strong>（沙箱池）→ <strong>鉴权</strong>（Token）→ <strong>资源回收</strong>（GC）。</p>
+
+<div class="file-card">
+<h4><code class="inline-code">mcp_server/server.py</code> — 整体架构 (280 行)</h4>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-plaintext"># 文件结构
+├── 配置常量 (GATEWAY_URL, MCP_AUTH_TOKEN, GC_INTERVAL, ...)
+├── SandboxInfo 数据类
+├── SandboxPool 沙箱池 (get_or_create / destroy / gc / GC任务)
+├── AuthMiddleware 鉴权 (ASGI middleware)
+├── FastMCP 应用 + sandbox_execute 工具
+└── 启动入口 (uvicorn + sse_app + middleware)</code></pre>
+</div>
+</div>
+
+<div class="file-card">
+<h4>SandboxPool — 沙箱池核心实现</h4>
+<p>以 <code class="inline-code">session_id</code> 为 Key 维护沙箱映射，实现复用、创建、销毁、GC 四个操作。</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">class SandboxPool:
+    """管理 session_id → 网关沙箱的映射，含后台 GC"""
+    def __init__(self):
+        self._sandboxes: dict[str, SandboxInfo] = {}
+        self._lock = asyncio.Lock()
+        self._gc_task: Task = None</code></pre>
+</div>
+
+<h4>get_or_create — 复用或创建</h4>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">async def get_or_create(self, session_id: str) -> SandboxInfo:
+    async with self._lock:
+        if session_id in self._sandboxes:
+            info = self._sandboxes[session_id]
+            info.touch()               # ← 更新活跃时间
+            return info                # ← 复用容器!
+        if len(self._sandboxes) >= MAX_SANDBOXES:
+            raise RuntimeError("沙箱池已满")
+
+    # 调用网关创建容器 (锁外执行，不阻塞其他请求)
+    async with httpx.AsyncClient(timeout=120) as client:
+        resp = await client.post(
+            f"{GATEWAY_URL}/api/v1/sandbox/session",
+            json={"language": "python"})
+        if resp.status_code == 503:
+            raise RuntimeError("网关容量已满")
+        gsid = resp.json()["session_id"]
+
+    async with self._lock:
+        self._sandboxes[session_id] = SandboxInfo(gateway_session_id=gsid, ...)
+    return info</code></pre>
+</div>
+
+<h4>GC — 后台垃圾回收</h4>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">async def gc(self) -> int:
+    now = time.time()
+    to_kill = [sid for sid, info in self._sandboxes.items()
+               if (now - info.last_active_at) > IDLE_TIMEOUT]
+    for sid in to_kill:
+        await self.destroy(sid)          # 调用网关 DELETE
+    return len(to_kill)
+
+async def start_gc(self):
+    async def loop():                    # asyncio 后台循环
+        while True:
+            await asyncio.sleep(GC_INTERVAL)  # 60s
+            await self.gc()
+    self._gc_task = asyncio.create_task(loop())</code></pre>
+</div>
+</div>
+
+<div class="file-card">
+<h4>AuthMiddleware — ASGI 鉴权</h4>
+<p>纯 ASGI 中间件（不用 BaseHTTPMiddleware，避免与 SSE 流冲突）。</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">class AuthMiddleware:
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if path in ("/sse", "/messages") or path.startswith("/messages"):
+            auth = dict(scope.get("headers", [])).get(b"authorization", b"").decode()
+            if auth != f"Bearer {MCP_AUTH_TOKEN}":
+                await Response(status_code=401)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)</code></pre>
+</div>
+</div>
+
+<div class="file-card">
+<h4>sandbox_execute — MCP 工具函数</h4>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">@mcp.tool()
+async def sandbox_execute(session_id: str, code: str, timeout: int = 60) -> str:
+    """工具描述 → LLM 通过此描述理解何时调用、如何传参"""
+    info = await pool.get_or_create(session_id)   # ← 复用或创建容器
+
+    async with httpx.AsyncClient(timeout=timeout + 10) as client:
+        resp = await client.post(
+            f"{GATEWAY_URL}/api/v1/sandbox/execute",
+            json={"session_id": info.gateway_session_id,   # ← 映射到网关 ID
+                  "code": code, "timeout": timeout})
+        data = resp.json()
+
+    return f"exit_code: {data['exit_code']}\n" \
+           f"stdout:\n{data['stdout']}\n" \
+           f"stderr:\n{data['stderr']}"</code></pre>
+</div>
+</div>
+
+<div class="file-card">
+<h4>sandbox_run_skill — Skill 加载工具 (新增)</h4>
+<p>下载 Skill 压缩包, 自动解压, 读取 <code class="inline-code">SKILL.md</code> 手册和文件树, 返回给 LLM。LLM 阅读手册后自行通过 <code class="inline-code">sandbox_execute</code> 分步执行。有 SKILL.md 时加载手册, 无 SKILL.md 时自动查找入口文件并直接执行。</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">@mcp.tool()
+async def sandbox_run_skill(session_id, url, timeout=300):
+    # 1. 下载 + 解压 (50MB 上限, tar/zipfile 自动识别)
+    # 2. 查找 SKILL.md → 有则返回全文 + 文件树给 LLM 解读
+    # 3. 无 SKILL.md → 回退到自动查找入口并执行</code></pre>
+</div>
+</div>
+
+<div class="file-card">
+<h4>sandbox_download — 文件导出工具 (新增)</h4>
+<p>将沙箱内生成的文件（PNG/PDF/PPTX 等）通过 base64 导出到 downloads 目录, 返回 HTTP 下载链接, 浏览器可直接打开。</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">@mcp.tool()
+async def sandbox_download(session_id, path):
+    # 1. base64 读取容器内文件
+    # 2. 解码保存到 downloads/ 目录
+    # 3. 返回 http://IP:8090/downloads/filename 下载链接</code></pre>
+</div>
+</div>
+
+<div class="file-card">
+<h4>sandbox_execute 进度通知 (新增)</h4>
+<p>长耗时命令执行期间每 5 秒通过 MCP <code class="inline-code">report_progress</code> 推送进度给客户端，langgraph-chatchat 可展示"执行中...10s/60s"状态。</p>
+</div>
+
+<div class="file-card">
+<h4>启动入口 — FastMCP + SSE + uvicorn</h4>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">@asynccontextmanager
+async def sandbox_lifespan(server):
+    await pool.start_gc()    # 启动 GC 后台任务
+    yield
+    await pool.shutdown()    # 销毁所有沙箱 + 停止 GC
+
+mcp = FastMCP("Sandbox Code Executor", lifespan=sandbox_lifespan,
+              transport_security=TransportSecuritySettings(
+                  allowed_hosts=["192.168.15.93:8090", "localhost:8090", ...]))
+
+app = mcp.sse_app()
+app.add_middleware(AuthMiddleware)
+uvicorn.run(app, host="0.0.0.0", port=MCP_PORT)</code></pre>
+</div>
+</div>
+
+<h3>session_id 映射关系</h3>
+<div class="info-card">外部 session_id (业务层)          网关 session_id (容器层)
+  "th-abc123..."        →        "sandbox-a1b2c3d4e5f6"
+  "th-def456..."        →        "sandbox-7890abcdef01"
+  "th-abc123..." 再次调用 →        复用 "sandbox-a1b2c3d4e5f6"  ← 有状态!</div>
+
+<h3>两轮对话共享状态实例</h3>
+<div class="info-card">第 1 轮: sandbox_execute(session_id="th-001", code="pip install requests")
+  → [Pool] Created 'th-001' → sandbox-abc → pip install → exit_code=0
+
+第 2 轮: sandbox_execute(session_id="th-001",
+    code="python3 -c 'import requests; print(requests.__version__)'")
+  → [Pool] Reuse 'th-001' → sandbox-abc → import 成功 → "2.34.2"
+
+(5 分钟后无操作)
+  → [GC] Idle timeout: 'th-001' → DELETE /session/sandbox-abc → 容器销毁</div>
+
+</div>
+
+<!-- ================================================================ -->
+<!-- TAB: 本地测试 -->
+<!-- ================================================================ -->
+<div id="tab-local" class="tab-panel hidden">
+
+<h2>本地测试</h2>
+
+<h3>三种测试方式</h3>
+<table class="modern-table">
+  <thead><tr><th>方式</th><th>命令</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td class="font-semibold">网关直连</td><td><code class="inline-code">python test_sandbox_tool.py</code></td><td>测试 Gateway API + Tool 函数</td></tr>
+    <tr><td class="font-semibold">MCP 端到端</td><td><code class="inline-code">python test_mcp_e2e.py</code></td><td>MCP 协议全链路: SSE → MCP → Gateway → Docker</td></tr>
+    <tr><td class="font-semibold">Claude Desktop</td><td>见下方配置</td><td>真实 LLM 对话，自动调用工具</td></tr>
+  </tbody>
+</table>
+
+<h3>Claude Desktop 配置</h3>
+<table class="modern-table">
+  <thead><tr><th>系统</th><th>配置文件路径</th></tr></thead>
+  <tbody>
+    <tr><td>macOS</td><td><code class="inline-code">~/Library/Application Support/Claude/claude_desktop_config.json</code></td></tr>
+    <tr><td>Windows</td><td><code class="inline-code">%APPDATA%\Claude\claude_desktop_config.json</code></td></tr>
+    <tr><td>Linux</td><td><code class="inline-code">~/.claude/claude_desktop_config.json</code></td></tr>
+  </tbody>
+</table>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-json">{
+  "mcpServers": {
+    "sandbox": {
+      "url": "http://192.168.15.93:8090/sse",
+      "headers": {
+        "Authorization": "Bearer sk-sandbox-default-change-me"
+      }
+    }
+  }
+}</code></pre>
+</div>
+<div class="callout"><strong>⚠️</strong> 配置后<strong>完全退出</strong> Claude Desktop 重新打开，右下角 🔨 出现 sandbox_execute 即成功。</div>
+
+<h3>已通过的测试用例</h3>
+<table class="modern-table">
+  <thead><tr><th>场景</th><th>测试命令</th><th>结果</th></tr></thead>
+  <tbody>
+    <tr><td>Python 计算</td><td><code class="inline-code">print(sum(range(1,101)))</code></td><td><span class="badge badge-green">5050 ✓</span></td></tr>
+    <tr><td>质数计算</td><td>列出 1~100 所有质数</td><td><span class="badge badge-green">25 个 ✓</span></td></tr>
+    <tr><td>pip + import</td><td>pip install requests → import</td><td><span class="badge badge-green">持久化 ✓</span></td></tr>
+    <tr><td>数据分析</td><td>demo.py (numpy 生成+分析)</td><td><span class="badge badge-green">通过 ✓</span></td></tr>
+    <tr><td>容器隔离</td><td>不同 session_id 互不可见</td><td><span class="badge badge-green">隔离 ✓</span></td></tr>
+    <tr><td>Token 鉴权</td><td>无 Token →</td><td><span class="badge badge-indigo">401 ✓</span></td></tr>
+  </tbody>
+</table>
+
+<h3>MCP Inspector 调试</h3>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-bash">npx @modelcontextprotocol/inspector</code></pre>
+</div>
+<p>浏览器打开 → Transport 选 <code class="inline-code">SSE</code> → URL 填 <code class="inline-code">http://IP:8090/sse</code> → Headers 加 Authorization → Connect。</p>
+
+</div>
+
+<!-- ================================================================ -->
+<!-- TAB: 远程接入 -->
+<!-- ================================================================ -->
+<div id="tab-remote" class="tab-panel hidden">
+
+<h2>远程接入 langgraph-chatchat</h2>
+
+<h3>网络方案: SSH 反向隧道</h3>
+<p>沙箱 MCP Server 运行在本地 VM (<code class="inline-code">192.168.15.93:8090</code>)，langgraph-chatchat 运行在远程服务器 (<code class="inline-code">10.0.20.20</code>)。</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-bash"># 在 VM 上执行（保持终端不关）
+ssh -R 8091:localhost:8090 ubuntu@10.0.20.20</code></pre>
+</div>
+<div class="callout info"><strong>端口 8091</strong>：远程服务器 8090 被 Docker 占用，换用 8091。需要在 MCP Server 的 <code class="inline-code">allowed_hosts</code> 中加入 <code class="inline-code">localhost:8091</code>。</div>
+
+<h3>数据库配置</h3>
+<p>langgraph-chatchat 通过 <strong>PostgreSQL</strong> 的 <code class="inline-code">mcp_conf</code> 表管理 MCP Server 连接。</p>
+<div class="callout"><strong>⚠️ 关键坑点</strong>：<code class="inline-code">mcp_conf.id</code> 列<strong>没有自增</strong>，INSERT 前必须先 <code class="inline-code">SELECT MAX(id)</code> 手动 +1。</div>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-sql">-- 查当前最大 id
+SELECT MAX(id) FROM mcp_conf;
+
+-- 假设 max=3，用 id=4
+INSERT INTO mcp_conf (id, url, transport, name, is_use, kwargs)
+VALUES (4, 'http://localhost:8091/sse', 'sse', 'sandbox', 1,
+        '{"headers": {"Authorization": "Bearer sk-sandbox-..."}}');</code></pre>
+</div>
+
+<h3>System Prompt</h3>
+<p>文件: <code class="inline-code">chatchat_data/prompt_settings.yaml</code>，在 <code class="inline-code">tools_system_prompts</code>末尾追加：</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-yaml">## 代码执行环境
+你拥有一个持久化有状态代码沙箱，调用 sandbox_execute 工具执行代码。
+沙箱底层是 Bash Shell 环境，同一 session_id 的多次调用共享容器环境。
+规则：
+- Python 单行: python3 -c "print(sum(range(1, 101)))"
+- Python 多行: python3 << 'EOF'\n...\nEOF
+- Shell 命令直接写: pip install / ls / cat
+- 写文件用 /workspace 或 /tmp，根目录 / 只读
+- 安装的库和创建的文件在同一 session_id 内保持可用
+- 遇到 ImportError 先 pip install · 安装大包传 timeout=180
+- 闲置 30 分钟容器自动回收</code></pre>
+</div>
+
+<h3>session_id 注入</h3>
+<p>问题: <code class="inline-code">session_id</code> 需要当前 <code class="inline-code">thread_id</code>，但 LLM 不知道。解决: MCP 工具拦截器自动注入。</p>
+
+<h4>file 1: toolsearcher.py</h4>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python">sandbox_thread_id: ContextVar[str | None] = ContextVar("sandbox_thread_id", default=None)
+
+def sandbox_session_interceptor(request, handler):
+    if request.name == "sandbox_execute":
+        tid = sandbox_thread_id.get()
+        if tid and "session_id" not in request.args:
+            request.args["session_id"] = tid
+    return handler(request)
+
+# 注册
+tool_interceptors=[auth_header_interceptor, sandbox_session_interceptor]</code></pre>
+</div>
+<div class="callout"><strong>⚠️ 属性名陷阱</strong>: MCPToolCallRequest 的属性是 <code class="inline-code">.name</code> (非 .tool_name) 和 <code class="inline-code">.args</code> (非 .arguments)。</div>
+
+<h4>file 2: chat_routes.py</h4>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-python"># graph.astream() 之前
+toolsearcher.sandbox_thread_id.set(body.thread_id)
+
+# 外层 try 的 finally 块中清除
+finally:
+    toolsearcher.sandbox_thread_id.set(None)</code></pre>
+</div>
+
+<h3>改动总览</h3>
+<table class="modern-table">
+  <thead><tr><th>#</th><th>文件</th><th>操作</th><th>行数</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td><code class="inline-code">mcp_conf</code> 表</td><td>INSERT 1 行</td><td>1 SQL</td></tr>
+    <tr><td>2</td><td><code class="inline-code">prompt_settings.yaml</code></td><td>追加沙箱指引</td><td>+15</td></tr>
+    <tr><td>3</td><td><code class="inline-code">toolsearcher.py</code></td><td>ContextVar + interceptor</td><td>+10</td></tr>
+    <tr><td>4</td><td><code class="inline-code">chat_routes.py</code></td><td>set/clear ContextVar</td><td>+4</td></tr>
+  </tbody>
+</table>
+<p><strong>不新建文件，不改 graph/State 结构。</strong></p>
+
+</div>
+
+<!-- ================================================================ -->
+<!-- TAB: 启动指南 -->
+<!-- ================================================================ -->
+<div id="tab-startup" class="tab-panel hidden">
+
+<h2>启动指南</h2>
+<p>完整的启动链路：<strong>Gateway</strong> → <strong>MCP Server</strong> → <strong>SSH 隧道</strong>（跨服务器时）→ <strong>langgraph-chatchat</strong>。</p>
+
+<h3>架构总览</h3>
+<div class="info-card">┌─────────────────────────────────────────────────────────┐
+│  <strong>服务器 A — 本地 VM (192.168.15.93)</strong>                    │
+│                                                          │
+│  ① Gateway (127.0.0.1:8080)  ← Docker 组权限             │
+│        │                                                 │
+│  ② MCP Server (0.0.0.0:8090) ← 无需 Docker 权限          │
+│        │                                                 │
+│  ③ SSH 隧道 ─────────────────────────────┐               │
+└──────────────────────────────────────────┼───────────────┘
+                                           │
+┌──────────────────────────────────────────┼───────────────┐
+│  <strong>服务器 B — 远程 (10.0.20.20)</strong>                      │
+│                                           │               │
+│  ④ mcp_conf 表配置 (localhost:8091/sse)   │               │
+│  ⑤ langgraph-chatchat 启动               │               │
+└──────────────────────────────────────────┼───────────────┘</div>
+
+<!-- Step 1 -->
+<h3>第一步：启动 Gateway + MCP Server（VM 上）</h3>
+<p>一键同时启动网关和 MCP Server。Gateway 需要 Docker 权限故用 <code class="inline-code">sg docker</code> 包装，MCP Server 无需 Docker 权限直接后台启动。两者前后依赖（MCP 调网关 API），脚本已内建杀掉旧进程和 3 秒等待确保网关先就绪。</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-bash"># 一条命令启动 Gateway + MCP Server
+cd ~/fh/project/sandbox && source venv/bin/activate && \
+pkill -9 -f "gateway.main" 2>/dev/null; pkill -9 -f mcp_server.server 2>/dev/null; sleep 1 && \
+sg docker -c "bash -c 'source venv/bin/activate && nohup uvicorn gateway.main:app --host 127.0.0.1 --port 8080 &'" && \
+sleep 3 && \
+nohup python -m mcp_server.server &
+
+echo "Gateway → 127.0.0.1:8080"
+echo "MCP Server → 0.0.0.0:8090"</code></pre>
+</div>
+<div class="callout info"><strong>网关只监听 127.0.0.1</strong>（安全），MCP Server 监听 0.0.0.0:8090（对外）。两个进程用 <code class="inline-code">nohup</code> 后台运行，关终端也不影响。</div>
+
+<p>验证：</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-bash"># 网关健康检查
+curl http://127.0.0.1:8080/health
+# → {"status":"ok","active_sessions":0,"uptime_seconds":...}
+
+# MCP Server SSE 连接（正确 Token → 收到 ping 即成功，Ctrl+C 退出）
+curl -H "Authorization: Bearer sk-sandbox-default-change-me" http://127.0.0.1:8090/sse
+# → event: endpoint ... : ping ...</code></pre>
+</div>
+
+<p>停止服务：</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-bash"># 停止所有沙箱服务
+pkill -9 -f "gateway.main"
+pkill -9 -f mcp_server.server</code></pre>
+</div>
+
+<!-- Step 2 -->
+<h3>第二步：建立 SSH 反向隧道（VM → 远程服务器）</h3>
+<p>当 langgraph-chatchat 部署在另一台服务器上时，需要打通网络。在 VM 上执行：</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-bash"># 终端 3: 建立隧道 (保持终端不关)
+ssh -R 8091:localhost:8090 ubuntu@10.0.20.20</code></pre>
+</div>
+<div class="callout info"><strong>端口 8091</strong>：远程服务器的 8090 被 Docker 容器占用，改用 8091。需在 <code class="inline-code">mcp_server/server.py</code> 的 <code class="inline-code">allowed_hosts</code> 中加入 <code class="inline-code">localhost:8091</code>。</div>
+
+<p>远程服务器上验证：</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-bash"># 在远程服务器执行
+curl -s -o /dev/null -w "HTTP %{http_code}\n" \
+  -H "Authorization: Bearer sk-sandbox-default-change-me" \
+  http://localhost:8091/sse
+# 预期: HTTP 200</code></pre>
+</div>
+
+<!-- Step 3 -->
+<h3>第三步：配置数据库（远程服务器上）</h3>
+<p>在 langgraph-chatchat 的 PostgreSQL 数据库中插入 MCP Server 配置：</p>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-sql">-- 查当前最大 id（⚠ id 列无自增，必须手动指定）
+SELECT MAX(id) FROM mcp_conf;
+
+-- 假设 max=3，用 id=4 插入
+INSERT INTO mcp_conf (id, url, transport, name, is_use, kwargs)
+VALUES (
+    4,
+    'http://localhost:8091/sse',
+    'sse',
+    'sandbox',
+    1,
+    '{"headers": {"Authorization": "Bearer sk-sandbox-default-change-me"}}'
+);</code></pre>
+</div>
+
+<!-- Step 4 -->
+<h3>第四步：启动 langgraph-chatchat（远程服务器上）</h3>
+<div class="code-block-wrapper">
+  <div class="code-dots"><span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span></div>
+  <pre><code class="language-bash">cd /ssddata/fh/project/langgraph-chatchat/chatchat-server
+
+export CHATCHAT_ROOT=/ssddata/fh/project/langgraph-chatchat/my_chatchat_data
+export PYTHONPATH=/ssddata/fh/project/langgraph-chatchat/chatchat-server:$PYTHONPATH
+
+python chatchat/startup.py -a</code></pre>
+</div>
+<p>启动后，<code class="inline-code">init_tool_searcher()</code> 会自动连接 MCP Server，发现 <code class="inline-code">sandbox_execute</code> / <code class="inline-code">sandbox_run_skill</code> / <code class="inline-code">sandbox_download</code> 三个工具并向量化索引。</p>
+
+<h3>启动顺序总结</h3>
+<table class="modern-table">
+  <thead><tr><th>步骤</th><th>在哪台机器</th><th>命令</th></tr></thead>
+  <tbody>
+    <tr><td>① Gateway + MCP</td><td>VM</td><td>一条命令同时启动 (见第一步)</td></tr>
+    <tr><td>② SSH 隧道</td><td>VM → 远程</td><td><code class="inline-code">ssh -R 8091:localhost:8090 ubuntu@...</code></td></tr>
+    <tr><td>③ DB 配置</td><td>远程</td><td><code class="inline-code">INSERT INTO mcp_conf ...</code></td></tr>
+    <tr><td>④ Chatchat</td><td>远程</td><td><code class="inline-code">python chatchat/startup.py -a</code></td></tr>
+  </tbody>
+</table>
+
+</div>
+
+<!-- ================================================================ -->
+<!-- TAB: 附录 -->
+<!-- ================================================================ -->
+<div id="tab-ref" class="tab-panel hidden">
+
+<h2>附录</h2>
+
+<h3>A. 端到端数据流</h3>
+<div class="info-card">用户: "帮我用 Python 计算 1+1"
+  ▼
+chat_routes.py: sandbox_thread_id.set("th-abc123...")
+  ▼
+graph.astream() → LLM → tool_call {name:"sandbox_execute", args:{code:"python3 -c \"print(1+1)\""}}
+  ▼
+sandbox_session_interceptor: request.args["session_id"] = "th-abc123..."
+  ▼
+MCP Server @ localhost:8091/sse → pool.get_or_create("th-abc123...")
+  ├─ POST /session → 容器启动
+  └─ POST /execute  → command_id → 轮询 → exit_code=0, stdout="2"
+  ▼
+LLM: "1+1 = 2"
+  ▼
+chat_routes.py finally: sandbox_thread_id.set(None)</div>
+
+<h3>B. 故障排查</h3>
+<table class="modern-table">
+  <thead><tr><th>现象</th><th>原因</th><th>解决</th></tr></thead>
+  <tbody>
+    <tr><td>Claude 配置 skipped</td><td>JSON 格式错误</td><td>检查 <code class="inline-code">mcpServers</code> 拼写</td></tr>
+    <tr><td>421 Misdirected</td><td>Host header 不在白名单</td><td><code class="inline-code">allowed_hosts</code> 加 IP:端口</td></tr>
+    <tr><td>401 Unauthorized</td><td>Token 不匹配</td><td>核对 .env 和客户端 Token</td></tr>
+    <tr><td>PermissionError docker</td><td>无 docker 组权限</td><td>用 <code class="inline-code">sg docker -c ...</code></td></tr>
+    <tr><td>404 (SSH 隧道)</td><td>端口冲突/隧道未建立</td><td>重连，换端口</td></tr>
+    <tr><td>no attribute 'tool_name'</td><td>拦截器属性名错误</td><td>用 <code class="inline-code">.name</code> 非 <code class="inline-code">.tool_name</code></td></tr>
+    <tr><td>写文件权限错误</td><td>写到 <code class="inline-code">/</code></td><td>改用 <code class="inline-code">/workspace</code> 或 <code class="inline-code">/tmp</code></td></tr>
+    <tr><td>pip install 超时</td><td>默认 timeout=60</td><td>传 <code class="inline-code">timeout=180</code></td></tr>
+  </tbody>
+</table>
+
+<h3>C. 容量控制链</h3>
+<table class="modern-table">
+  <thead><tr><th>层级</th><th>限制</th><th>行为</th></tr></thead>
+  <tbody>
+    <tr><td>MCP SandboxPool</td><td>MAX_SANDBOXES=20</td><td>超限抛 RuntimeError</td></tr>
+    <tr><td>Gateway Semaphore</td><td>max_sessions=20</td><td>排队 30s → HTTP 503</td></tr>
+    <tr><td>Docker Port</td><td>8011-8100 (90)</td><td>端口耗尽抛 RuntimeError</td></tr>
+    <tr><td>宿主机内存</td><td>512MB × 20 ≈ 10GB</td><td>Docker OOM Killer</td></tr>
+  </tbody>
+</table>
+
+<h3>D. 相关文档</h3>
+<table class="modern-table">
+  <thead><tr><th>文档</th><th>内容</th></tr></thead>
+  <tbody>
+    <tr><td>MCP_DEPLOY.md</td><td>启动部署文档</td></tr>
+    <tr><td>LANGGRAPH_INTEGRATION.md</td><td>langgraph-chatchat 接入方案</td></tr>
+    <tr><td>MCP_INTEGRATION_PLAN.md</td><td>MCP 架构设计决策</td></tr>
+    <tr><td>ARCHITECTURE.md</td><td>网关架构 + 测试历史</td></tr>
+    <tr><td>CAPACITY_CONTROL_PLAN.md</td><td>容量控制方案</td></tr>
+  </tbody>
+</table>
+
+<p class="text-xs text-slate-400 mt-10">📄 更新于 2026-06-18 · 项目：jenius-sandbox-gateway · Built for Jenius AI Platform</p>
+
+</div>
+
+</div><!-- /content -->
+</main>
+</div><!-- /flex layout -->
+
+<!-- Tab Switch + Highlight Init -->
+<script>
+// Switch tabs & update sidebar active state
+function switchTab(evt, tabId) {
+  // Update sidebar buttons
+  document.querySelectorAll('.tab-link').forEach(b => b.classList.remove('active'));
+  evt.target.closest('.tab-link').classList.add('active');
+
+  // Show/hide panels
+  document.querySelectorAll('.tab-panel').forEach(p => { p.style.display = 'none'; });
+  document.getElementById(tabId).style.display = 'block';
+
+  // Re-run highlight on any new code blocks
+  document.querySelectorAll('#' + tabId + ' pre code').forEach(block => {
+    hljs.highlightElement(block);
+  });
+}
+
+// Init highlight.js on all code blocks
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('pre code').forEach(block => {
+    hljs.highlightElement(block);
+  });
+});
+</script>
+</body>
+</html>
